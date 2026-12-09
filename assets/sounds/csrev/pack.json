@@ -1,0 +1,22 @@
+{
+    "name": "C#REV",
+    "found": "assets/sounds/csrev/found.mp3",
+    "fct": "assets/sounds/csrev/eewfct.mp3",
+    "wrn": "assets/sounds/csrev/eewwrn.mp3",
+    "cancel": "assets/sounds/csrev/eewcancel.mp3",
+    "tsufct": "assets/sounds/csrev/tsufct.mp3",
+    "tsuadv": "assets/sounds/csrev/tsuadv.mp3",
+    "tsuwrn": "assets/sounds/csrev/tsuwrn.mp3",
+    "tsumwrn": "assets/sounds/csrev/tsumwrn.mp3",
+    "info": "assets/sounds/csrev/info.mp3",
+    "koushin": "assets/sounds/csrev/koushin.mp3",
+    "finalkoushin": "assets/sounds/csrev/finalkoushin.mp3",
+    "si0": "assets/sounds/csrev/si0.mp3",
+    "si1": "assets/sounds/csrev/si1.mp3",
+    "si2": "assets/sounds/csrev/si2.mp3",
+    "si3": "assets/sounds/csrev/si3.mp3",
+    "si4": "assets/sounds/csrev/si4.mp3",
+    "si5": "assets/sounds/csrev/si5l.mp3",
+    "si6": "assets/sounds/csrev/si6.mp3",
+    "si7": "assets/sounds/csrev/si7.mp3"
+}

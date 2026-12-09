@@ -1,0 +1,22 @@
+{
+    "name": "Quarog",
+    "ocean": "#29354b",
+    "land": "#3b4238",
+    "border": "#d7dffa",
+    "pwave": "#50a0fa",
+    "swave": "#e65a5a",
+    "bg": "#1e2832",
+    "accent": "#31476d",
+    "text": "#ffffff",
+    "uiborder": "#00000000",
+    "si0": "#686870",
+    "si1": "#325a8c",
+    "si2": "#3278d2",
+    "si3": "#32d2e6",
+    "si4": "#fafa8c",
+    "si5low": "#fabe32",
+    "si5up": "#fa821e",
+    "si6low": "#e61414",
+    "si6up": "#9b1531",
+    "si7": "#561243"
+}
