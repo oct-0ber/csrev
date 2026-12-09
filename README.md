@@ -1,0 +1,2 @@
+# csrev
+Realtime earthquake viewer
