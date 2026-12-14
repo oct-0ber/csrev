@@ -41,7 +41,7 @@ public class SeismicMapCanvas : Control
     public bool ShowEpicenter { get; set; } = true;
     public bool ShowKyoshin { get; set; } = false;
     public bool ShowNumberedBadges { get; set; } = false;
-    public bool BlinkShindo { get; set; } = true;
+    public bool BlinkShindo { get; set; } = false;
     public string BlinkThreshold { get; set; } = "3";
     public string? FontPath { get; set; } = "assets/fonts/GoogleSans-Regular.ttf";
     public List<StationPoint> ActiveStations { get; set; } = new();
@@ -146,7 +146,7 @@ public class SeismicMapCanvas : Control
             else
                 _zoom = _targetZoom;
 
-            if (cameraMoving || BlinkShindo || ShowWaves)
+            if (cameraMoving || ShowWaves)
                 InvalidateVisual();
         };
         timer.Start();
@@ -467,19 +467,6 @@ public class SeismicMapCanvas : Control
                         ? SKColor.Parse(kd.RawHex)
                         : SKColor.Parse(GetShindoColors(_theme, kd.Shindo).fill);
                     canvas.DrawCircle(pt.X, pt.Y, kd.Shindo == "0" ? 4f : 8f, kmoniPaint);
-
-                    if (_blinkShindo && ShindoRank(kd.Shindo) >= ShindoRank(_blinkThreshold))
-                    {
-                        float pulse = 10f + (float)((Math.Sin(_blinkPhase) + 1f) * 5f);
-                        using var ring = new SKPaint
-                        {
-                            Color = kmoniPaint.Color.WithAlpha((byte)(120 + (Math.Sin(_blinkPhase) + 1f) * 55)),
-                            Style = SKPaintStyle.Stroke,
-                            StrokeWidth = 2f,
-                            IsAntialias = true
-                        };
-                        canvas.DrawCircle(pt.X, pt.Y, pulse, ring);
-                    }
                 }
             }
 
@@ -523,7 +510,7 @@ public class SeismicMapCanvas : Control
                             StrokeWidth = 2.2f,
                             IsAntialias = true
                         };
-                    canvas.DrawCircle(pt.X, pt.Y, pulse, ring);
+                        canvas.DrawCircle(pt.X, pt.Y, pulse, ring);
                     }
                 }
             }
