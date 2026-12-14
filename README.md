@@ -16,3 +16,4 @@ of course! i definetely want this project to expand, and ofc it will 💚
 * oct0ber - creator of project
 * criscotto - italian translation
 * stevendoescode - french translation
+* lucas64 - portuguese translation
