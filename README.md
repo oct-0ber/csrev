@@ -10,3 +10,8 @@ yeah, so i definetely suck at coding, infact i barely know c# but im still happy
 
 ## will this get more updates?
 of course! i definetely want this project to expand, and ofc it will 💚
+
+## who is this developed by?
+
+* oct0ber - creator of project
+* 
