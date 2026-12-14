@@ -7,7 +7,7 @@ yippe! more languages, basically languages update
 ## changelog
 
 * fixed a bit of locale issues
-* added italian (thanks criscotto :3)
+* added italian & french (thanks criscotto and astro :3)
 * there will be more languages in next commit
 
 ## where is the release??
