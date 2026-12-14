@@ -14,5 +14,5 @@ of course! i definetely want this project to expand, and ofc it will 💚
 ## who is this developed by?
 
 * oct0ber - creator of project
+* criscotto - italian translation
 * stevendoescode - french translation
-* 
