@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -38,7 +39,7 @@ public static class P2PQuakeService
     {
         EnsureStationLookup();
         var results = new List<EarthquakeEvent>();
-        string url = $"https://api.p2pquake.net/v2/history?codes=551 &limit={limit}";
+        string url = $"https://api.p2pquake.net/v2/history?codes=551&limit={limit}";
         string json = await _http.GetStringAsync(url);
 
         foreach (var item in JArray.Parse(json))
@@ -100,6 +101,38 @@ public static class P2PQuakeService
             });
         }
         return results;
+    }
+
+    public static async Task<TsunamiAlert?> FetchLatestTsunamiAsync()
+    {
+        string json = await _http.GetStringAsync("https://api.p2pquake.net/v2/history?codes=552&limit=1");
+        var item = JArray.Parse(json).FirstOrDefault();
+        if (item == null)
+            return null;
+
+        string issuedAtText = item["issue"]?["time"]?.ToString() ?? item["time"]?.ToString() ?? "";
+        DateTime.TryParse(issuedAtText, out var issuedAt);
+        var alert = new TsunamiAlert
+        {
+            Id = item["id"]?.ToString() ?? "",
+            IssuedAt = issuedAt,
+            Cancelled = item["cancelled"]?.Value<bool>() ?? false
+        };
+
+        if (item["areas"] is JArray areas)
+        {
+            foreach (var area in areas)
+            {
+                alert.Areas.Add(new TsunamiArea
+                {
+                    Name = area["name"]?.ToString() ?? "",
+                    Grade = area["grade"]?.ToString() ?? "Unknown",
+                    Immediate = area["immediate"]?.Value<bool>() ?? false
+                });
+            }
+        }
+
+        return alert;
     }
 
     public static string ConvertScale(int scale) => scale switch

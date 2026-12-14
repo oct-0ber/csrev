@@ -9,21 +9,29 @@ public static class SoundService
 {
     private static readonly Player _player = new();
 
-    public static async Task PlayFileAsync(string packFolder, string? fileName)
+    public static async Task<bool> PlayFileAsync(string packFolder, string? fileName)
     {
-        if (string.IsNullOrWhiteSpace(fileName)) return;
-        string fullPath = Path.GetFullPath(Path.Combine(packFolder, fileName));
-        if (!File.Exists(fullPath)) return;
+        if (string.IsNullOrWhiteSpace(fileName)) return false;
+
+        string packCandidate = Path.GetFullPath(Path.Combine(packFolder, Path.GetFileName(fileName)));
+        string fullPath = File.Exists(packCandidate) ? packCandidate : Path.GetFullPath(fileName);
+        if (!File.Exists(fullPath))
+        {
+            Console.WriteLine($"Audio file not found: {fullPath}");
+            return false;
+        }
 
         try
         {
             if (_player.Playing)
                 await _player.Stop();
             await _player.Play(fullPath);
+            return true;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Audio error: {ex.Message}");
+            return false;
         }
     }
 
@@ -31,15 +39,17 @@ public static class SoundService
     {
         // 1. Pick report chime (EEW Warning vs VXSE51/52/53)
         string? chimeFile = q.IsActiveEew
-            ? (q.IsWarning ? pack.Wrn : pack.Wrn)
+            ? (q.IsWarning ? pack.Wrn : pack.Fct)
             : q.IssueType switch
             {
-                "ScalePrompt" => string.IsNullOrWhiteSpace(pack.Vxse51) ? pack.Vxse53 : pack.Vxse51,
-                "Destination" => string.IsNullOrWhiteSpace(pack.Vxse52) ? pack.Vxse53 : pack.Vxse52,
+                "ScalePrompt" => pack.Vxse51,
+                "Destination" => pack.Vxse52,
                 _ => pack.Vxse53
             };
 
-        await PlayFileAsync(packFolder, chimeFile);
+        if (!await PlayFileAsync(packFolder, chimeFile) &&
+            !await PlayFileAsync(packFolder, pack.Koushin))
+            await PlayFileAsync(packFolder, pack.Fct);
 
         // 2. Wait briefly for the chime, then play Shindo intensity voiceover
         await Task.Delay(1100);
@@ -60,5 +70,22 @@ public static class SoundService
         };
 
         await PlayFileAsync(packFolder, shindoFile);
+    }
+
+    public static async Task PlayTsunamiAlertAsync(string packFolder, SoundData pack, TsunamiAlert alert)
+    {
+        string? alertFile = alert.Cancelled
+            ? pack.Cancel
+            : alert.Level switch
+            {
+                "fct" => pack.Tsufct,
+                "adv" => pack.Tsuadv,
+                "wrn" => pack.Tsuwrn,
+                "mwrn" => pack.Tsumwrn,
+                _ => null
+            };
+
+        if (!await PlayFileAsync(packFolder, alertFile))
+            await PlayFileAsync(packFolder, pack.Koushin);
     }
 }
