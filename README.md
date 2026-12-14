@@ -8,6 +8,10 @@ yippe! more languages, basically languages update
 
 * fixed a bit of locale issues
 * added italian (thanks criscotto :3)
-* there will be more languages in next commits
+* there will be more languages in next commit
+
+## where is the release??
+
+pls wait i didnt add it yet, sry for that
 
 as usual, sending luv, mmmmmwwwwwwwwaaaaaaahhhhhhh 💚 oct0ber
