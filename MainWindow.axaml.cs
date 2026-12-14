@@ -546,7 +546,7 @@ public partial class MainWindow : Window
             }
 
             settingsStack.Children.Clear();
-            settingsStack.Children.Add(MakePillRow(currentLocale.Theme, $"◀  {currentTheme.Name}  ▶", accentBrush, subTextBrush, activeFont, () =>
+            settingsStack.Children.Add(MakePillRow(currentLocale.Theme, $"{currentTheme.Name}  ▶", accentBrush, subTextBrush, activeFont, () =>
             {
                 if (themePaths.Count == 0) return;
                 themeIdx = (themeIdx + 1) % themePaths.Count;
@@ -554,14 +554,14 @@ public partial class MainWindow : Window
                 map._Theme = currentTheme;
                 RefreshUI();
             }));
-            settingsStack.Children.Add(MakePillRow(currentLocale.Lang, $"◀  {currentLocale.Name}  ▶", accentBrush, subTextBrush, activeFont, () =>
+            settingsStack.Children.Add(MakePillRow(currentLocale.Lang, $"{currentLocale.Name}  ▶", accentBrush, subTextBrush, activeFont, () =>
             {
                 if (localePaths.Count == 0) return;
                 localeIdx = (localeIdx + 1) % localePaths.Count;
                 currentLocale = JsonConvert.DeserializeObject<LocaleData>(File.ReadAllText(localePaths[localeIdx])) ?? new LocaleData();
                 RefreshUI();
             }));
-            settingsStack.Children.Add(MakePillRow("Sound Pack", $"◀  {currentSound.Name}  ▶", accentBrush, subTextBrush, activeFont, () =>
+            settingsStack.Children.Add(MakePillRow(currentLocale.Soundpack, $"{currentSound.Name}  ▶", accentBrush, subTextBrush, activeFont, () =>
             {
                 if (soundDirs.Count == 0) return;
                 soundIdx = (soundIdx + 1) % soundDirs.Count;
@@ -571,7 +571,7 @@ public partial class MainWindow : Window
             }));
             if (fontFiles.Count > 1)
             {
-                settingsStack.Children.Add(MakePillRow("Font", $"◀  {Path.GetFileNameWithoutExtension(fontFiles[fontIdx])}  ▶", accentBrush, subTextBrush, activeFont, () =>
+                settingsStack.Children.Add(MakePillRow(currentLocale.Font, $"{Path.GetFileNameWithoutExtension(fontFiles[fontIdx])}  ▶", accentBrush, subTextBrush, activeFont, () =>
                 {
                     fontIdx = (fontIdx + 1) % fontFiles.Count;
                     var fName = fontFiles[fontIdx];
@@ -582,7 +582,7 @@ public partial class MainWindow : Window
             };
             var folderBtn = new Button
             {
-                Content = MakeIconLabel("folder_open", "Open Assets Folder", iconFont, activeFont, textBrush),
+                Content = MakeIconLabel("folder_open", currentLocale.Afolder, iconFont, activeFont, textBrush),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 CornerRadius = new CornerRadius(8),

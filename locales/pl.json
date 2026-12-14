@@ -24,8 +24,9 @@
     "history": "Historia trzęsień",
     "uishake": "Monitor trzęsienia",
     "uitsu": "Info. o tsunami",
-    "shindoblink": "Miganie Shindo",
-    "blinkat": "Migaj od",
+    "font": "Czcionka",
+    "soundpack": "Pakiet dzwięków",
+    "afolder": "Otwórz folder zasobów",
     "prefectures": {
         "北海道": "Hokkaido", "青森県": "Prefektura Aomori", "岩手県": "Prefektura Iwate",
         "宮城県": "Prefektura Miyagi", "秋田県": "Prefektura Akita", "山形県": "Prefektura Yamagata",

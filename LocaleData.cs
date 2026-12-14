@@ -180,8 +180,9 @@ public class LocaleData
     public string History { get; set; } = "Earthquake History";
     public string Uishake { get; set; } = "Shaking monitor";
     public string Uitsu { get; set; } = "Tsunami info";
-    public string ShindoBlink { get; set; } = "Shindo blinking";
-    public string BlinkAt { get; set; } = "Blink at";
+    public string Font { get; set; } = "Font";
+    public string Soundpack { get; set; } = "Sound Pack";
+    public string Afolder { get; set; } = "Open assets folder";
     public Dictionary<string, string> Prefectures { get; set; } = new();
     public Dictionary<string, string> LocationTerms { get; set; } = new();
 

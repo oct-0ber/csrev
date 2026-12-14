@@ -23,8 +23,9 @@
     "history": "Earthquake history",
     "uishake": "Shaking monitor",
     "uitsu": "Tsunami info",
-    "shindoblink": "Shindo blinking",
-    "blinkat": "Blink at",
+    "font": "Font",
+    "soundpack": "Sound Pack",
+    "afolder": "Open assets folder",
     "prefectures": {
         "北海道": "Hokkaido", "青森県": "Aomori Prefecture", "岩手県": "Iwate Prefecture",
         "宮城県": "Miyagi Prefecture", "秋田県": "Akita Prefecture", "山形県": "Yamagata Prefecture",
