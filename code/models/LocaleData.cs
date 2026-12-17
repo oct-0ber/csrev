@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace csrev;
 
@@ -108,6 +109,12 @@ public class LocaleData
         ["鹿児島県"] = "Kagoshima",
         ["沖縄本島"] = "Okinawa Main Island",
         ["沖縄県"] = "Okinawa",
+        ["新島・神津島"] = "Niijima and Kozushima",
+        ["新島"] = "Niijima",
+        ["神津島"] = "Kozushima",
+        ["天草・芦北"] = "Amakusa and Ashikita",
+        ["天草"] = "Amakusa",
+        ["芦北"] = "Ashikita",
         ["八丈島"] = "Hachijojima",
         ["奄美大島"] = "Amami Oshima",
         ["伊豆大島"] = "Izu Oshima",
@@ -183,6 +190,43 @@ public class LocaleData
     public string Font { get; set; } = "Font";
     public string Soundpack { get; set; } = "Sound Pack";
     public string Afolder { get; set; } = "Open assets folder";
+    public string AutoPan { get; set; } = "Auto-Pan";
+    public string Cooldown { get; set; } = "Cooldown";
+    public string PsWaves { get; set; } = "P/S Waves";
+    public string BlinkShindo { get; set; } = "Blink Shindo";
+    public string MuteAudio { get; set; } = "Mute Audio";
+    public string DebugTerminal { get; set; } = "Debug Terminal";
+    public string CatAbout { get; set; } = "About";
+    public string CatMap { get; set; } = "Map";
+    public string CatTts { get; set; } = "Text-to-Speech";
+    public string CatSounds { get; set; } = "Sounds";
+    public string CatThemes { get; set; } = "Themes";
+    public string CatAlgorithm { get; set; } = "In-App Algorithms";
+    public string CatTerminal { get; set; } = "Debug Terminal";
+    public string CatAdvanced { get; set; } = "Advanced";
+    public string SetAutoPan { get; set; } = "Auto-Pan";
+    public string SetCooldown { get; set; } = "Cooldown";
+    public string SetWaves { get; set; } = "P/S Waves";
+    public string SetBlinkShindo { get; set; } = "Blink Shindo";
+    public string SetEnableTts { get; set; } = "Enable TTS";
+    public string SetTtsRate { get; set; } = "Rate";
+    public string SetTtsMode { get; set; } = "Mode";
+    public string SetSoundPack { get; set; } = "Pack";
+    public string SetMuteAudio { get; set; } = "Mute Audio";
+    public string SetTheme { get; set; } = "Theme";
+    public string SetLanguage { get; set; } = "Language";
+    public string SetFont { get; set; } = "Font";
+    public string SetSensitivity { get; set; } = "Sensitivity";
+    public string SetCluster { get; set; } = "Cluster";
+    public string SetAutoShakeTab { get; set; } = "Auto Shake Tab";
+    public string SetOverlay { get; set; } = "Overlay";
+    public string SetSimEew { get; set; } = "Sim EEW";
+    public string SetSimShake { get; set; } = "Sim Shake";
+    public string SetClearSim { get; set; } = "Clear Sim";
+    public string SetQuakePoll { get; set; } = "Quake Poll";
+    public string SetKyoshinPoll { get; set; } = "Kyoshin Poll";
+    public string StateOn { get; set; } = "ON";
+    public string StateOff { get; set; } = "OFF";
     public Dictionary<string, string> Prefectures { get; set; } = new();
     public Dictionary<string, string> LocationTerms { get; set; } = new();
 
@@ -191,17 +235,23 @@ public class LocaleData
         if (string.IsNullOrEmpty(text))
             return text;
 
-        // If the current locale is English (or doesn't translate prefectures into Japanese),
-        // parse JMA regional/offshore names cleanly so "熊本地方" -> "Kumamoto Region"
-        // and "八丈島東方沖" -> "East off Hachijojima" without leaving trailing kanji.
         bool isEnglishTarget = string.Equals(Name, "English", StringComparison.OrdinalIgnoreCase)
             || Prefectures.TryGetValue("熊本県", out var kumamotoVal) && kumamotoVal.Contains("Kumamoto", StringComparison.OrdinalIgnoreCase);
 
         if (isEnglishTarget)
         {
-            var structured = TryTranslateEnglishHypocenter(text.Trim());
+            var withParensTranslated = Regex.Replace(text.Trim(), @"[\(（]([^\)）]+)[\)）]", match =>
+            {
+                string inner = match.Groups[1].Value.Trim();
+                string translatedInner = TryTranslateSingleSegment(inner) ?? inner;
+                return $" ({translatedInner})";
+            }).Trim();
+
+            var structured = TryTranslateSingleSegment(withParensTranslated);
             if (!string.IsNullOrEmpty(structured))
                 return structured;
+
+            text = withParensTranslated;
         }
 
         foreach (var pref in EnglishPrefectureAliases.OrderByDescending(p => p.Value.Max(a => a.Length)))
@@ -228,18 +278,17 @@ public class LocaleData
         return text;
     }
 
-    private static string? TryTranslateEnglishHypocenter(string raw)
+    private static string? TryTranslateSingleSegment(string raw)
     {
-        // Avoid double-converting strings that are already cleanly translated in English
-        if (!raw.Any(c => c >= '\u3000'))
+        if (string.IsNullOrWhiteSpace(raw) || !raw.Any(c => c >= '\u3000'))
             return raw;
 
-        string remaining = raw;
+        string remaining = raw.Trim();
         bool isDistant = false;
         if (remaining.StartsWith("遠地地震"))
         {
             isDistant = true;
-            remaining = remaining["遠地地震".Length..].Trim(' ', '・', '（', '）');
+            remaining = remaining["遠地地震".Length..].Trim(' ', '・', '（', '）', '(' , ')');
         }
 
         var baseMatch = EnglishBaseAreas

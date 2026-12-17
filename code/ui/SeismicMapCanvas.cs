@@ -37,15 +37,21 @@ public class SeismicMapCanvas : Control
     public ThemeData _Theme { get; set; } = new ThemeData();
     public double EpicenterLon { get; set; } = 137.2;
     public double EpicenterLat { get; set; } = 37.5;
+    public double EpicenterMagnitude { get; set; } = 0.0;
+    public double EpicenterDepthKm { get; set; } = 10.0;
+    public double FocusZoom { get; set; } = 240.0;
     public bool ShowWaves { get; set; } = false;
+    public bool ShowEstimatedIntensity { get; set; } = true;
     public bool ShowEpicenter { get; set; } = true;
     public bool ShowKyoshin { get; set; } = false;
+    public bool ShowGridIndicators { get; set; } = true;
     public bool ShowNumberedBadges { get; set; } = false;
     public bool BlinkShindo { get; set; } = false;
     public string BlinkThreshold { get; set; } = "3";
     public string? FontPath { get; set; } = "assets/fonts/GoogleSans-Regular.ttf";
     public List<StationPoint> ActiveStations { get; set; } = new();
     public List<StationPoint> KyoshinDots { get; set; } = new();
+    public List<StationPoint> ClusterStations { get; set; } = new();
     private readonly Dictionary<string, SKPath> _prefecturePaths = new();
 
     private static readonly Dictionary<string, string> _prefToGeo =
@@ -83,36 +89,47 @@ public class SeismicMapCanvas : Control
 
         string text = File.ReadAllText("assets/japan.geojson");
         using JsonDocument doc = JsonDocument.Parse(text);
+
         foreach (var feature in doc.RootElement.GetProperty("features").EnumerateArray())
         {
-            string prefName =
-                feature.GetProperty("properties").GetProperty("nam").GetString() ?? "";
-            var geom = feature.GetProperty("geometry");
-            string? type = geom.GetProperty("type").GetString();
-            var coords = geom.GetProperty("coordinates");
+            if (!feature.TryGetProperty("properties", out var props))
+                continue;
 
-            if (!_prefecturePaths.TryGetValue(prefName, out var path))
-            {
-                path = new SKPath();
-                _prefecturePaths[prefName] = path;
-            }
+            string prefName = ReadRegionName(props);
+            if (string.IsNullOrWhiteSpace(prefName))
+                continue;
 
+            if (!feature.TryGetProperty("geometry", out var geom) || geom.ValueKind != JsonValueKind.Object)
+                continue;
+
+            string? type = geom.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
+            if (!geom.TryGetProperty("coordinates", out var coords))
+                continue;
+
+            var builder = new SKPathBuilder();
             if (type == "Polygon")
-                AddPolygon(path, coords);
+                AddPolygon(builder, coords);
             else if (type == "MultiPolygon")
             {
-                foreach (var poly in coords.EnumerateArray()) AddPolygon(path, poly);
+                foreach (var poly in coords.EnumerateArray())
+                    AddPolygon(builder, poly);
             }
+
+            SKPath builtPath = builder.Snapshot();
+            if (_prefecturePaths.TryGetValue(prefName, out var existing))
+                existing.AddPath(builtPath);
+            else
+                _prefecturePaths[prefName] = builtPath;
         }
 
         timer.Tick += (_, _) =>
         {
-            _blinkPhase += 0.12f;
+            _blinkPhase += 0.25f;
             if (_blinkPhase > MathF.Tau)
                 _blinkPhase -= MathF.Tau;
             if (ShowWaves)
             {
-                _waveRadius += 1.5f;
+                _waveRadius += 0.05f;
                 if (_waveRadius > 250f)
                     _waveRadius = 0f;
             }
@@ -146,13 +163,42 @@ public class SeismicMapCanvas : Control
             else
                 _zoom = _targetZoom;
 
-            if (cameraMoving || ShowWaves)
+            if (cameraMoving || ShowWaves || (BlinkShindo && ShowKyoshin))
                 InvalidateVisual();
         };
         timer.Start();
     }
 
-    private static void AddPolygon(SKPath targetPath, JsonElement polygon)
+    private static string ReadRegionName(JsonElement props)
+    {
+        if (props.ValueKind != JsonValueKind.Object)
+            return "";
+
+        string[] candidates = { "nam", "name", "Name", "NAME", "areaname", "AREANAME", "pref", "prefecture" };
+        foreach (var key in candidates)
+        {
+            if (props.TryGetProperty(key, out var val) && val.ValueKind == JsonValueKind.String)
+            {
+                var s = val.GetString();
+                if (!string.IsNullOrWhiteSpace(s))
+                    return s;
+            }
+        }
+
+        foreach (var prop in props.EnumerateObject())
+        {
+            if (prop.Value.ValueKind == JsonValueKind.String)
+            {
+                var s = prop.Value.GetString();
+                if (!string.IsNullOrWhiteSpace(s))
+                    return s;
+            }
+        }
+
+        return "";
+    }
+
+    private static void AddPolygon(SKPathBuilder builder, JsonElement polygon)
     {
         foreach (var ring in polygon.EnumerateArray())
         {
@@ -164,15 +210,15 @@ public class SeismicMapCanvas : Control
 
                 if (isFirst)
                 {
-                    targetPath.MoveTo(lon, lat);
+                    builder.MoveTo(lon, lat);
                     isFirst = false;
                 }
                 else
                 {
-                    targetPath.LineTo(lon, lat);
+                    builder.LineTo(lon, lat);
                 }
             }
-            targetPath.Close();
+            builder.Close();
         }
     }
 
@@ -225,11 +271,12 @@ public class SeismicMapCanvas : Control
         InvalidateVisual();
     }
 
-    public void FocusOn(double lon, double lat, double zoom = 180.0)
+    public void FocusOn(double lon, double lat, double? zoom = null)
     {
+        double targetZoom = zoom ?? FocusZoom;
         _targetCenterLon = Math.Clamp(lon, MinLon, MaxLon);
         _targetCenterLat = Math.Clamp(lat, MinLat, MaxLat);
-        _targetZoom = Math.Clamp(zoom, MinZoom, MaxZoom);
+        _targetZoom = Math.Clamp(targetZoom, MinZoom, MaxZoom);
         InvalidateVisual();
     }
 
@@ -247,21 +294,24 @@ public class SeismicMapCanvas : Control
         double maxLat = points.Max(s => s.Latitude);
         double centerLon = (minLon + maxLon) / 2.0;
         double centerLat = (minLat + maxLat) / 2.0;
-        double lonSpan = Math.Max(maxLon - minLon, 0.3);
-        double latSpan = Math.Max(maxLat - minLat, 0.3);
-        double availableWidth = Math.Max(Bounds.Width * 0.72, 150.0);
-        double availableHeight = Math.Max(Bounds.Height * 0.72, 150.0);
+        double lonSpan = Math.Max(maxLon - minLon, 0.15);
+        double latSpan = Math.Max(maxLat - minLat, 0.15);
+        double availableWidth = Math.Max(Bounds.Width * 0.65, 150.0);
+        double availableHeight = Math.Max(Bounds.Height * 0.65, 150.0);
         double fitZoom = Math.Min(availableWidth / lonSpan, availableHeight / (latSpan * 1.23));
 
-        FocusOn(centerLon, centerLat, Math.Clamp(fitZoom, 30.0, 400.0));
+        double maxFit = Math.Clamp(FocusZoom, 60.0, MaxZoom);
+        FocusOn(centerLon, centerLat, Math.Clamp(fitZoom, 50.0, maxFit));
     }
 
     public override void Render(DrawingContext context)
     {
-        context.Custom(new MapDrawOperation(
-            new Rect(0, 0, Bounds.Width, Bounds.Height), _waveRadius, _prefecturePaths, _centerLat,
-            _centerLon, _zoom, _Theme, EpicenterLon, EpicenterLat, ShowWaves, ShowEpicenter, ShowKyoshin,
-            ShowNumberedBadges, BlinkShindo, BlinkThreshold, _blinkPhase, ActiveStations, KyoshinDots, FontPath ?? ""));
+    context.Custom(new MapDrawOperation(
+        new Rect(0, 0, Bounds.Width, Bounds.Height), _waveRadius, _prefecturePaths, _centerLat,
+        _centerLon, _zoom, _Theme, EpicenterLon, EpicenterLat, EpicenterMagnitude, EpicenterDepthKm,
+        ShowWaves, ShowEstimatedIntensity, ShowEpicenter, ShowKyoshin, ShowGridIndicators,
+        ShowNumberedBadges, BlinkShindo, BlinkThreshold, _blinkPhase, ActiveStations, KyoshinDots,
+        ClusterStations, FontPath ?? ""));
     }
 
     private class MapDrawOperation : ICustomDrawOperation
@@ -275,9 +325,13 @@ public class SeismicMapCanvas : Control
         private readonly ThemeData _theme;
         private readonly double _epiLon;
         private readonly double _epiLat;
+        private readonly double _epiMag;
+        private readonly double _epiDepthKm;
         private readonly bool _showWaves;
+        private readonly bool _showEstimatedIntensity;
         private readonly bool _showEpicenter;
         private readonly bool _showKyoshin;
+        private readonly bool _showGridIndicators;
         private readonly bool _showNumberedBadges;
         private readonly bool _blinkShindo;
         private readonly string _blinkThreshold;
@@ -285,6 +339,7 @@ public class SeismicMapCanvas : Control
         private readonly string? _fontPath;
         private readonly List<StationPoint> _stations;
         private readonly List<StationPoint> _kyoshinDots;
+        private readonly List<StationPoint> _clusterStations;
 
         private static SKTypeface? _cachedTypeface;
         private static string? _cachedFontPath;
@@ -303,9 +358,11 @@ public class SeismicMapCanvas : Control
 
         public MapDrawOperation(Rect bounds, float radius, Dictionary<string, SKPath> prefPaths,
                                 double centerLat, double centerLon, double zoom, ThemeData theme,
-                                double epiLon, double epiLat, bool showWaves, bool showEpicenter, bool showKyoshin,
-                                bool showNumberedBadges, bool blinkShindo, string blinkThreshold, float blinkPhase,
-                                List<StationPoint> stations, List<StationPoint> kyoshinDots, string fontPath)
+                                double epiLon, double epiLat, double epiMag, double epiDepthKm,
+                                bool showWaves, bool showEstimatedIntensity, bool showEpicenter, bool showKyoshin,
+                                bool showGridIndicators, bool showNumberedBadges,
+                                bool blinkShindo, string blinkThreshold, float blinkPhase,
+                                List<StationPoint> stations, List<StationPoint> kyoshinDots, List<StationPoint> clusterStations, string fontPath)
         {
             Bounds = bounds;
             _radius = radius;
@@ -316,16 +373,67 @@ public class SeismicMapCanvas : Control
             _theme = theme;
             _epiLon = epiLon;
             _epiLat = epiLat;
+            _epiMag = epiMag;
+            _epiDepthKm = epiDepthKm;
             _showWaves = showWaves;
+            _showEstimatedIntensity = showEstimatedIntensity;
             _showEpicenter = showEpicenter;
             _showKyoshin = showKyoshin;
+            _showGridIndicators = showGridIndicators;
             _showNumberedBadges = showNumberedBadges;
             _blinkShindo = blinkShindo;
             _blinkThreshold = blinkThreshold;
             _blinkPhase = blinkPhase;
             _stations = stations;
             _kyoshinDots = kyoshinDots;
+            _clusterStations = clusterStations;
             _fontPath = fontPath;
+        }
+
+        private bool ShouldBlinkOutline(string shindo) =>
+            _blinkShindo && ShindoRank(shindo) >= ShindoRank(_blinkThreshold);
+
+        private bool IsBlinkOutlineVisible() => MathF.Sin(_blinkPhase) >= 0f;
+
+        // si0-1 = green, 2-4 = yellow, 5- - 6- = red, 6+ - 7 = purple
+        private static SKColor GetBlinkColor(string shindo) => shindo switch
+        {
+            "6+" or "7"          => SKColor.Parse("#A855F7"),
+            "5-" or "5+" or "6-" => SKColor.Parse("#EF4444"),
+            "2" or "3" or "4"    => SKColor.Parse("#EAB308"),
+            _                    => SKColor.Parse("#22C55E")
+        };
+
+        private static double DistanceKm(double lat1, double lon1, double lat2, double lon2)
+        {
+            const double r = 6371.0;
+            double dLat = (lat2 - lat1) * Math.PI / 180.0;
+            double dLon = (lon2 - lon1) * Math.PI / 180.0;
+            double a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                       Math.Cos(lat1 * Math.PI / 180.0) * Math.Cos(lat2 * Math.PI / 180.0) *
+                       Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+            return r * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        }
+
+        private string EstimateRegionShindo(double targetLon, double targetLat)
+        {
+            if (_epiMag <= 0)
+                return "0";
+
+            double epiDistKm = DistanceKm(_epiLat, _epiLon, targetLat, targetLon);
+            double hypoDistKm = Math.Sqrt(epiDistKm * epiDistKm + Math.Max(5.0, _epiDepthKm) * Math.Max(5.0, _epiDepthKm));
+
+            double jmaVal = 1.45 * _epiMag - 2.35 * Math.Log10(Math.Max(10.0, hypoDistKm)) - 0.0025 * hypoDistKm + 1.85;
+            if (jmaVal < 0.5) return "0";
+            if (jmaVal < 1.5) return "1";
+            if (jmaVal < 2.5) return "2";
+            if (jmaVal < 3.5) return "3";
+            if (jmaVal < 4.5) return "4";
+            if (jmaVal < 5.0) return "5-";
+            if (jmaVal < 5.5) return "5+";
+            if (jmaVal < 6.0) return "6-";
+            if (jmaVal < 6.5) return "6+";
+            return "7";
         }
 
         public void Render(ImmediateDrawingContext context)
@@ -342,15 +450,35 @@ public class SeismicMapCanvas : Control
             var prefMaxShindo = new Dictionary<string, string>();
             foreach (var st in _stations)
             {
-                if (_prefToGeo.TryGetValue(st.Prefecture, out var geoName))
+                var areaKey = ResolvePolygonKey(st, _prefPaths, _prefToGeo);
+                if (areaKey != null)
                 {
-                    if (!prefMaxShindo.TryGetValue(geoName, out var existing) ||
+                    if (!prefMaxShindo.TryGetValue(areaKey, out var existing) ||
                         ShindoRank(st.Shindo) > ShindoRank(existing))
-                        prefMaxShindo[geoName] = st.Shindo;
+                        prefMaxShindo[areaKey] = st.Shindo;
                 }
             }
 
-            bool zoomedIn = _zoom >= 200.0;
+            var eewEstimatedPrefShindo = new Dictionary<string, string>();
+            if (_showWaves && _showEstimatedIntensity && _epiMag > 0 &&
+                Math.Abs(_epiLon) >= 1.0 && Math.Abs(_epiLat) >= 1.0)
+            {
+                foreach (var kv in _prefPaths)
+                {
+                    var b = kv.Value.Bounds;
+                    if (b.IsEmpty)
+                        continue;
+
+                    string est = EstimateRegionShindo(b.MidX, -b.MidY);
+                    if (ShindoRank(est) >= 1)
+                    {
+                        if (!prefMaxShindo.TryGetValue(kv.Key, out var obs) || ShindoRank(est) > ShindoRank(obs))
+                            eewEstimatedPrefShindo[kv.Key] = est;
+                    }
+                }
+            }
+
+            bool zoomedIn = _zoom >= 250.0;
 
             canvas.Save();
             canvas.Translate((float)Bounds.Width / 2f, (float)Bounds.Height / 2f);
@@ -372,6 +500,23 @@ public class SeismicMapCanvas : Control
             };
 
             foreach (var kv in _prefPaths) canvas.DrawPath(kv.Value, landPaint);
+
+            foreach (var kv in eewEstimatedPrefShindo)
+            {
+                if (_prefPaths.TryGetValue(kv.Key, out var path))
+                {
+                    var (fillHex, _) = GetShindoColors(_theme, kv.Value);
+                    var estColor = SKColor.Parse(fillHex).WithAlpha(zoomedIn ? (byte)55 : (byte)95);
+
+                    using var estPaint = new SKPaint
+                    {
+                        Color = estColor,
+                        Style = SKPaintStyle.Fill,
+                        IsAntialias = true
+                    };
+                    canvas.DrawPath(path, estPaint);
+                }
+            }
 
             foreach (var kv in prefMaxShindo)
             {
@@ -408,69 +553,148 @@ public class SeismicMapCanvas : Control
                 pt.Y >= -margin && pt.Y <= Bounds.Height + margin;
 
             var typeface = GetTypeface(_fontPath);
+            bool outlineOn = IsBlinkOutlineVisible();
 
-            if (!zoomedIn && prefMaxShindo.Count > 0 && _showNumberedBadges)
+            // Grid shaking indicator cells (0.5° lat x 0.5° lon) with blinking outline matching station rules
+            if (_showKyoshin && _showGridIndicators && _clusterStations.Count > 0)
             {
-                using var labelFont = new SKFont(typeface, 16f);
-                using var labelTextPaint = new SKPaint
+                var gridCells = new Dictionary<(int gx, int gy), string>();
+                foreach (var kd in _clusterStations)
                 {
-                    Color = SKColor.Parse(_theme.Text),
-                    IsAntialias = true
-                };
-
-                foreach (var kv in prefMaxShindo)
-                {
-                    if (!_prefPaths.TryGetValue(kv.Key, out var path))
+                    if (string.IsNullOrWhiteSpace(kd.Shindo) || kd.Shindo == "0")
+                        continue;
+                    if (Math.Abs(kd.Longitude) < 1 || Math.Abs(kd.Latitude) < 1)
                         continue;
 
-                    SKRect pathBounds = path.Bounds;
-                    SKPoint center = LatLonToScreen(pathBounds.MidX, -pathBounds.MidY);
-                    if (!IsOnScreen(center, 32f))
-                        continue;
+                    int gx = (int)Math.Floor(kd.Longitude * 2.0);
+                    int gy = (int)Math.Floor(kd.Latitude * 2.0);
+                    var cellKey = (gx, gy);
+                    if (!gridCells.TryGetValue(cellKey, out var cur) || ShindoRank(kd.Shindo) > ShindoRank(cur))
+                        gridCells[cellKey] = kd.Shindo;
+                }
 
-                    var (fillHex, borderHex) = GetShindoColors(_theme, kv.Value);
-                    var badge = new SKRoundRect(
-                        new SKRect(center.X - 12f, center.Y - 12f, center.X + 12f, center.Y + 12f), 3f);
+                if (gridCells.Count > 0)
+                {
+                    using var cellFill = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
+                    using var cellStroke = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1.8f, IsAntialias = true };
 
-                    using var badgeFill = new SKPaint
+                    foreach (var ((gx, gy), shindo) in gridCells)
                     {
-                        Color = SKColor.Parse(fillHex),
-                        Style = SKPaintStyle.Fill,
-                        IsAntialias = true
-                    };
-                    using var badgeBorder = new SKPaint
-                    {
-                        Color = SKColor.Parse(borderHex),
-                        Style = SKPaintStyle.Stroke,
-                        StrokeWidth = 1.5f,
-                        IsAntialias = true
-                    };
+                        double lon0 = gx * 0.5;
+                        double lon1 = (gx + 1) * 0.5;
+                        double lat0 = gy * 0.5;
+                        double lat1 = (gy + 1) * 0.5;
 
-                    canvas.DrawRoundRect(badge, badgeFill);
-                    canvas.DrawRoundRect(badge, badgeBorder);
-                    canvas.DrawText(kv.Value, center.X, center.Y + 5.5f,
-                        SKTextAlign.Center, labelFont, labelTextPaint);
+                        SKPoint pTopLeft = LatLonToScreen(lon0, lat1);
+                        SKPoint pBotRight = LatLonToScreen(lon1, lat0);
+                        var rect = new SKRect(pTopLeft.X, pTopLeft.Y, pBotRight.X, pBotRight.Y);
+                        if (rect.Right < -32 || rect.Left > Bounds.Width + 32 || rect.Bottom < -32 || rect.Top > Bounds.Height + 32)
+                            continue;
+
+                        var blinkCol = GetBlinkColor(shindo);
+                        cellFill.Color = blinkCol.WithAlpha(36);
+                        canvas.DrawRect(rect, cellFill);
+
+                        bool blinkThisCell = ShouldBlinkOutline(shindo);
+                        if (!blinkThisCell || outlineOn)
+                        {
+                            cellStroke.Color = blinkCol.WithAlpha(blinkThisCell ? (byte)240 : (byte)160);
+                            canvas.DrawRect(rect, cellStroke);
+                        }
+                    }
                 }
             }
 
             if (_showKyoshin)
             {
                 using var kmoniPaint = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
+                using var dotOutlinePaint = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 2.0f, IsAntialias = true };
+
                 foreach (var kd in _kyoshinDots)
                 {
+                    if (Math.Abs(kd.Longitude) < 1 && Math.Abs(kd.Latitude) < 1)
+                        continue;
+
                     SKPoint pt = LatLonToScreen(kd.Longitude, kd.Latitude);
                     if (!IsOnScreen(pt, 24f))
                         continue;
 
-                    // Normal colors when calm (Shindo "0"); Shindo palette colors when active
-                    kmoniPaint.Color = kd.Shindo == "0"
+                    bool isActive = !string.IsNullOrWhiteSpace(kd.Shindo) && kd.Shindo != "0";
+                    kmoniPaint.Color = !isActive
                         ? SKColor.Parse(kd.RawHex)
                         : SKColor.Parse(GetShindoColors(_theme, kd.Shindo).fill);
-                    canvas.DrawCircle(pt.X, pt.Y, kd.Shindo == "0" ? 4f : 8f, kmoniPaint);
+
+                    float dotRadius = isActive ? 7.5f : 4f;
+                    canvas.DrawCircle(pt.X, pt.Y, dotRadius, kmoniPaint);
+
+                    if (isActive && ShouldBlinkOutline(kd.Shindo) && outlineOn)
+                    {
+                        dotOutlinePaint.Color = GetBlinkColor(kd.Shindo).WithAlpha(240);
+                        canvas.DrawCircle(pt.X, pt.Y, dotRadius + 1.5f, dotOutlinePaint);
+                    }
                 }
             }
 
-            // Show numbered badges when zoomed in OR when there is an active EEW / detection
+            if (prefMaxShindo.Count > 0)
+            {
+                using var badgeTextFont = new SKFont(typeface, 14f) { Embolden = true };
+
+                foreach (var kv in prefMaxShindo.OrderBy(k => ShindoRank(k.Value)))
+                {
+                    if (!_prefPaths.TryGetValue(kv.Key, out var path))
+                        continue;
+
+                    var b = path.Bounds;
+                    if (b.IsEmpty)
+                        continue;
+
+                    SKPoint pos = LatLonToScreen(b.MidX, -b.MidY);
+                    if (!IsOnScreen(pos, 32f))
+                        continue;
+
+                    var (fillHex, _) = GetShindoColors(_theme, kv.Value);
+                    var baseColor = SKColor.Parse(fillHex);
+
+                    const float size = 24f;
+                    var rect = new SKRect(pos.X - size / 2f, pos.Y - size / 2f, pos.X + size / 2f, pos.Y + size / 2f);
+
+                    using var bgPaint = new SKPaint
+                    {
+                        Color = baseColor.WithAlpha(225),
+                        Style = SKPaintStyle.Fill,
+                        IsAntialias = true
+                    };
+                    using var borderBadgePaint = new SKPaint
+                    {
+                        Color = SKColors.White.WithAlpha(220),
+                        Style = SKPaintStyle.Stroke,
+                        StrokeWidth = 1.8f,
+                        IsAntialias = true
+                    };
+                    using var txtPaint = new SKPaint
+                    {
+                        Color = kv.Value is "4" or "5-" ? SKColor.Parse("#111827") : SKColors.White,
+                        IsAntialias = true
+                    };
+
+                    canvas.DrawRoundRect(rect, 5f, 5f, bgPaint);
+
+                    bool blinkThisBox = ShouldBlinkOutline(kv.Value);
+                    if (!blinkThisBox || outlineOn)
+                    {
+                        borderBadgePaint.Color = blinkThisBox
+                            ? GetBlinkColor(kv.Value).WithAlpha(245)
+                            : SKColors.White.WithAlpha(210);
+                        canvas.DrawRoundRect(rect, 5f, 5f, borderBadgePaint);
+                    }
+
+                    badgeTextFont.MeasureText(kv.Value, out var textBounds);
+                    float tx = pos.X - textBounds.MidX;
+                    float ty = pos.Y - textBounds.MidY;
+                    canvas.DrawText(kv.Value, tx, ty, SKTextAlign.Left, badgeTextFont, txtPaint);
+                }
+            }
+
             if (zoomedIn || _showNumberedBadges)
             {
                 using var textPaint = new SKPaint
@@ -479,6 +703,13 @@ public class SeismicMapCanvas : Control
                     IsAntialias = true
                 };
                 using var skFont = new SKFont(typeface, 12f);
+                using var stationBlinkStroke = new SKPaint
+                {
+                    Color = SKColors.White.WithAlpha(240),
+                    Style = SKPaintStyle.Stroke,
+                    StrokeWidth = 2.0f,
+                    IsAntialias = true
+                };
 
                 foreach (var st in _stations.OrderBy(s => ShindoRank(s.Shindo)))
                 {
@@ -496,22 +727,14 @@ public class SeismicMapCanvas : Control
 
                     canvas.DrawCircle(pt.X, pt.Y, 10f, stFill);
                     canvas.DrawCircle(pt.X, pt.Y, 10f, stBorder);
-                    canvas.DrawText(st.Shindo, pt.X, pt.Y + 4.2f, SKTextAlign.Center, skFont, textPaint);
 
-
-                    if (_blinkShindo && ShindoRank(st.Shindo) >= ShindoRank(_blinkThreshold))
+                    if (ShouldBlinkOutline(st.Shindo) && outlineOn)
                     {
-                        var blinkCol = GetBlinkColor(st.Shindo);
-                        float pulse = 11f + (float)((Math.Sin(_blinkPhase) + 1f) * 5f);
-                        using var ring = new SKPaint
-                        {
-                            Color = blinkCol.WithAlpha((byte)(130 + (Math.Sin(_blinkPhase) + 1f) * 65)),
-                            Style = SKPaintStyle.Stroke,
-                            StrokeWidth = 2.2f,
-                            IsAntialias = true
-                        };
-                        canvas.DrawCircle(pt.X, pt.Y, pulse, ring);
+                        stationBlinkStroke.Color = GetBlinkColor(st.Shindo).WithAlpha(240);
+                        canvas.DrawCircle(pt.X, pt.Y, 11.5f, stationBlinkStroke);
                     }
+
+                    canvas.DrawText(st.Shindo, pt.X, pt.Y + 4.2f, SKTextAlign.Center, skFont, textPaint);
                 }
             }
 
@@ -552,7 +775,7 @@ public class SeismicMapCanvas : Control
                 {
                     using var bmp = SKBitmap.Decode(_theme.EpicenterIcon);
                     if (bmp != null)
-                        canvas.DrawBitmap(bmp, cx - bmp.Width / 2f, cy - bmp.Height / 2f);
+                        canvas.DrawBitmap(bmp, cx - bmp.Width / 2f, cy - bmp.Height / 2f, new SKSamplingOptions(SKFilterMode.Linear));
                 }
                 else
                 {
@@ -599,16 +822,47 @@ public class SeismicMapCanvas : Control
             _ => (t.Si0, t.Bsi0)
         };
 
-        private static SKColor GetBlinkColor(string shindo) => shindo switch
-        {
-            "6+" or "7" => SKColor.Parse("#A855F7"),              // Purple
-            "5-" or "5+" or "6-" => SKColor.Parse("#EF4444"),     // Red
-            "2" or "3" or "4" => SKColor.Parse("#EAB308"),        // Yellow
-            _ => SKColor.Parse("#22C55E")                         // Green (0 - 1)
-        };
-
         public void Dispose() { }
         public bool HitTest(Point p) => true;
         public bool Equals(ICustomDrawOperation? other) => false;
+
+        private static string? ResolvePolygonKey(
+            StationPoint st,
+            IDictionary<string, SKPath> paths,
+            IReadOnlyDictionary<string, string> prefToGeo)
+        {
+            if (!string.IsNullOrWhiteSpace(st.Name))
+            {
+                if (paths.ContainsKey(st.Name))
+                    return st.Name;
+
+                foreach (var key in paths.Keys)
+                {
+                    if (key.Contains(st.Name, StringComparison.OrdinalIgnoreCase) ||
+                        st.Name.Contains(key, StringComparison.OrdinalIgnoreCase))
+                        return key;
+                }
+            }
+
+            if (Math.Abs(st.Longitude) > 0.01 || Math.Abs(st.Latitude) > 0.01)
+            {
+                float x = (float)st.Longitude;
+                float y = (float)-st.Latitude;
+                foreach (var kv in paths)
+                {
+                    if (kv.Value.Contains(x, y))
+                        return kv.Key;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(st.Prefecture) &&
+                prefToGeo.TryGetValue(st.Prefecture, out var mappedPref) &&
+                paths.ContainsKey(mappedPref))
+            {
+                return mappedPref;
+            }
+
+            return null;
+        }
     }
 }

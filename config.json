@@ -1,0 +1,22 @@
+{
+  "ThemeName": "SREV",
+  "LocaleName": "English",
+  "SoundPackName": "Furkan",
+  "FontName": "",
+  "MuteSounds": false,
+  "AutoPan": true,
+  "AutoPanCooldownSeconds": 10,
+  "FocusZoom": 220.0,
+  "ShowWaves": true,
+  "BlinkShindo": true,
+  "BlinkThreshold": "3",
+  "TtsEnabled": false,
+  "TtsMode": "EEW+Quakes",
+  "TtsRate": 0,
+  "ShakeSensitivity": "Strict",
+  "ShakeClusterRadiusKm": 60,
+  "AutoSwitchToShakingTab": true,
+  "QuakePollSeconds": 30,
+  "KyoshinPollSeconds": 2,
+  "DebugOverlayVisible": true
+}

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C#REV Theme Maker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+        box-sizing: border-box;
+        font-family: "Google Sans", system-ui, -apple-system, sans-serif;
+    }
+    body { margin: 0; background: #0b0f17; color: #f3f4f6; display: grid; grid-template-columns: 360px 1fr; min-height: 100vh; }
+    aside { padding: 16px; border-right: 1px solid #222938; overflow-y: auto; max-height: 100vh; }
+    main { padding: 24px; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #9ca3af; margin: 16px 0 8px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+    .row input[type="text"] { flex: 1; background: #141b29; color: #fff; border: 1px solid #2b3548; border-radius: 6px; padding: 5px 8px; }
+    .row input[type="color"] { width: 42px; height: 28px; border: none; background: transparent; cursor: pointer; }
+    .actions { display: flex; gap: 8px; margin-top: 16px; }
+    button { background: #7c3aed; color: #fff; border: none; border-radius: 8px; padding: 8px 12px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    button.secondary { background: #1f2937; }
+    .preview-box { width: 100%; max-width: 680px; height: 420px; border-radius: 14px; position: relative; overflow: hidden; border: 2px solid #30363d; }
+    .hud-card { position: absolute; left: 16px; bottom: 16px; padding: 14px; border-radius: 10px; border: 1px solid; min-width: 280px; }
+    .shindo-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 100%; max-width: 680px; }
+    .shindo-chip { padding: 8px; border-radius: 8px; text-align: center; font-weight: 700; border: 1.5px solid; }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>C#REV Theme Maker</h1>
+    <div class="row">
+      <label for="Name">Theme Name</label>
+      <input id="Name" type="text" value="CustomTheme" />
+    </div>
+    <div id="controls"></div>
+    <div class="actions">
+      <button id="downloadBtn">Download .json</button>
+      <button class="secondary" id="copyBtn">Copy JSON</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="preview-box" id="previewMap">
+      <div class="hud-card" id="previewHud">
+        <div id="previewTitle" style="font-size:18px;font-weight:700;">Kumamoto Region</div>
+        <div id="previewSub" style="font-size:13px;margin-top:4px;">M4.5 • 10km • Max. Shindo 3</div>
+      </div>
+    </div>
+    <div class="shindo-grid" id="shindoGrid"></div>
+  </main>
+
+  <script>
+    const defaults = {
+      Name: "CustomTheme",
+      Ocean: "#0d1524",
+      Land: "#172a24",
+      Border: "#4e7c6c",
+      Pwave: "#00e5ff",
+      Swave: "#ff2a55",
+      Bg: "#0d131a",
+      Uiborder: "#30363d",
+      Accent: "#7c3aed",
+      Text: "#ffffff",
+      Subtext: "#b9b9b9",
+      EpicenterFill: "#ef4444",
+      EpicenterBorder: "#ffffff",
+      EpicenterIcon: "",
+      Si0: "#374151", Bsi0: "#9ca3af",
+      Si1: "#3098bd", Bsi1: "#e0f2fe",
+      Si2: "#2563eb", Bsi2: "#dbeafe",
+      Si3: "#16a34a", Bsi3: "#dcfce7",
+      Si4: "#eab308", Bsi4: "#fef9c3",
+      Si5low: "#f97316", Bsi5low: "#ffedd5",
+      Si5up: "#ea580c", Bsi5up: "#fed7aa",
+      Si6low: "#ef4444", Bsi6low: "#fee2e2",
+      Si6up: "#dc2626", Bsi6up: "#fecaca",
+      Si7: "#9333ea", Bsi7: "#f3e8ff"
+    };
+
+    const labels = ["0", "1", "2", "3", "4", "5-", "5+", "6-", "6+", "7"];
+    const keys = ["0", "1", "2", "3", "4", "5low", "5up", "6low", "6up", "7"];
+    const controlsDiv = document.getElementById("controls");
+    const inputs = {};
+
+    Object.entries(defaults).forEach(([key, val]) => {
+      if (key === "Name") {
+        inputs[key] = document.getElementById("Name");
+        inputs[key].addEventListener("input", render);
+        return;
+      }
+      const row = document.createElement("div");
+      row.className = "row";
+      const lbl = document.createElement("label");
+      lbl.textContent = key;
+      row.appendChild(lbl);
+
+      if (key === "EpicenterIcon") {
+        const txt = document.createElement("input");
+        txt.type = "text";
+        txt.value = val;
+        txt.addEventListener("input", render);
+        inputs[key] = txt;
+        row.appendChild(txt);
+      } else {
+        const col = document.createElement("input");
+        col.type = "color";
+        col.value = val;
+        col.addEventListener("input", render);
+        inputs[key] = col;
+        row.appendChild(col);
+      }
+      controlsDiv.appendChild(row);
+    });
+
+    function getTheme() {
+      const out = {};
+      for (const [k, el] of Object.entries(inputs)) out[k] = el.value;
+      return out;
+    }
+
+    function render() {
+      const t = getTheme();
+      const map = document.getElementById("previewMap");
+      const hud = document.getElementById("previewHud");
+      map.style.background = t.Ocean;
+      hud.style.background = t.Bg + "dd";
+      hud.style.borderColor = t.Uiborder;
+      hud.style.color = t.Text;
+      document.getElementById("previewSub").style.color = t.Subtext;
+
+      const grid = document.getElementById("shindoGrid");
+      grid.innerHTML = "";
+      labels.forEach((lbl, idx) => {
+        const k = keys[idx];
+        const chip = document.createElement("div");
+        chip.className = "shindo-chip";
+        chip.textContent = `Shindo ${lbl}`;
+        chip.style.background = t["Si" + k];
+        chip.style.borderColor = t["Bsi" + k];
+        chip.style.color = t.Text;
+        grid.appendChild(chip);
+      });
+    }
+
+    document.getElementById("downloadBtn").addEventListener("click", () => {
+      const t = getTheme();
+      const blob = new Blob([JSON.stringify(t, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(t.Name || "theme").toLowerCase().replace(/[^a-z0-9-_]/g, "_")}.json`;
+      a.click();
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", () => {
+      navigator.clipboard?.writeText(JSON.stringify(getTheme(), null, 2));
+    });
+
+    render();
+  </script>
+</body>
+</html>

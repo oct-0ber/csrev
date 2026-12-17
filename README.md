@@ -1,17 +1,17 @@
-# C#REV - version pre-0.2.2 changelog
+# C#REV - version pre-0.3 changelog
 
 ## description
 
-yippe! more languages, basically languages update
+huge additions, i genuine love how this is turning out
 
 ## changelog
 
-* fixed a bit of locale issues
-* added italian, french and portugese (thanks criscotto, astro and lucas :3)
-* there will be more languages in next commit
+* added new algorithm for shaking detection
+* included a tiny terminal with simulator
+* customized map to be more precise (somehow made it run smoother)
+* introduced plum
+* restructured files to be more readable
+* meow
 
-## where is the release??
-
-pls wait i didnt add it yet, sry for that
-
-as usual, sending luv, mmmmmwwwwwwwwaaaaaaahhhhhhh 💚 oct0ber
+ily all so much, mmmmmwwwwwwwwaaaaaaahhhhhhh 💚 oct0ber
+(quick tip for yall: set algorithm sensitivity to strict, it makes less false detections ;3)

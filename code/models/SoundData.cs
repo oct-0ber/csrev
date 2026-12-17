@@ -6,6 +6,7 @@ public class SoundData
     public string Fct {get; set;} = "eewfct.mp3";
     public string Wrn {get; set;} = "eewwrn.mp3";
     public string Cancel {get; set;} = "eewcancel.mp3";
+    public string? Found { get; set; } = "found.mp3";
     public string Koushin {get; set;} = "koushin.mp3";
     public string Finalkoushin {get; set;} = "finalkoushin.mp3";
     public string? Vxse51 {get; set;}
