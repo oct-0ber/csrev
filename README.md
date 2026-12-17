@@ -12,6 +12,6 @@ yippe! more languages, basically languages update
 
 ## where is the release??
 
-pls wait i didnt add it yet, sry for that
+i lowkey forgor, so sorries, please dont kill me
 
 as usual, sending luv, mmmmmwwwwwwwwaaaaaaahhhhhhh 💚 oct0ber
