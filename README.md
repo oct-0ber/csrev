@@ -1,5 +1,8 @@
 # C#REV - version pre-0.3 changelog
 
+# WARNING: THE PRE-0.3 VERSION IS VERY GLITCHY AND ALERTS LIKELY WONT BE RECEIVED PROPERLY
+*proved by the m7.2 in hokkaido | 18.12.2026 - 21:55
+
 ## description
 
 huge additions, i genuine love how this is turning out
